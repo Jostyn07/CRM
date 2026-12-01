@@ -40,3 +40,5 @@ next-env.d.ts
 # páginas guardadas desde el navegador ("Guardar como…")
 *.descarga
 *_files/
+
+.claude

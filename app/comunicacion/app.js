@@ -19,10 +19,12 @@ import Composer from '../../components/chat/composer';
 import { CreateGroupDialog, GroupInfoDialog } from '../../components/chat/groupDialogs';
 import ForwardDialog from '../../components/chat/forwardDialog';
 import {
-  EDIT_MINUTES, MSG_COLS, diaSeparador, hora, useSignedUrl, editMessage, fechaCorta, getMessages, getReactions, getReads, groupMembers, kindFromMime,
+  EDIT_MINUTES, MSG_COLS, diaSeparador, hora, useSignedUrl, editMessage, fechaCorta, getMessages, getReactions, getMemberReads, groupMembers, kindFromMime,
   clearChat, deleteMessage, listConversations, listStickers, markRead, openDirect, openNotes, setPinned, setReadLater, saveAsSticker, sendMessage, toggleReaction, uploadChatFile,
   getPinned,
   subscribeChat,
+  watchConversation,
+  readsFromMembers,
   chatRealtimeVerified,
   prefetchSignedUrls,
   pinMessage,
@@ -93,6 +95,7 @@ export default function ComunicacionApp() {
   // instante mientras se traen los mensajes nuevos
   const msgCache = useRef(new Map());
   const messagesRef = useRef([]);
+  const memberPtrs = useRef([]); // marcas de lectura de los miembros del chat abierto
   useEffect(() => {
     messagesRef.current = messages;
     const open = typeof window !== 'undefined' ? window.__chatOpenConversation : null;
@@ -173,9 +176,14 @@ export default function ComunicacionApp() {
   // "Visto" de mis mensajes
   const loadReads = useCallback(
     async (msgs) => {
-      const mine = msgs.filter((m) => m.sender_id === me && m.kind !== 'system').map((m) => m.id);
-      if (!mine.length) return;
-      const rows = await getReads(mine);
+      const mineMsgs = msgs.filter((m) => m.sender_id === me && m.kind !== 'system');
+      if (!mineMsgs.length) return;
+      const mine = mineMsgs.map((m) => m.id);
+      // "Visto" = marca de lectura de cada miembro (una consulta liviana por chat)
+      const ptrs = await getMemberReads(mineMsgs[0].conversation_id);
+      if (window.__chatOpenConversation && window.__chatOpenConversation !== mineMsgs[0].conversation_id) return;
+      memberPtrs.current = ptrs;
+      const rows = readsFromMembers(mineMsgs, ptrs, me);
       setReads((prev) => {
         const next = { ...prev };
         for (const id of mine) next[id] = [];
@@ -233,6 +241,7 @@ export default function ComunicacionApp() {
       setError(null);
       setReactions({});
       setReads({});
+      memberPtrs.current = [];
       setMembers([]);
       setExtraRefs({});
       setPinnedMsgs([]);
@@ -317,16 +326,15 @@ export default function ComunicacionApp() {
   const rtOk = useRef(false);
   useEffect(() => {
     if (!me) return undefined;
-    // Sin canal confirmado: cada 8 s. Con canal: igual se revisa cada 30 s
-    // por si algún mensaje no llegó (consulta muy liviana)
+    // Sin canal confirmado: cada 8 s. Con canal: respaldo cada 5 min
     let n = 0;
     const t = setInterval(() => {
       n += 1;
       if (document.visibilityState !== 'visible') return;
       const ok = chatRealtimeVerified();
       // Sin tiempo real: el chat abierto cada 8 s y la lista cada 24 s.
-      // Con tiempo real: una revisión liviana por minuto
-      if (!ok ? n % 2 === 0 : n % 15 === 0) catchUp();
+      // Con tiempo real: solo una revisión de respaldo cada 5 minutos
+      if (!ok ? n % 2 === 0 : n % 75 === 0) catchUp();
       if (!ok && n % 6 === 0) rt.current.loadConversations?.();
     }, 4000);
     const onFocus = () => catchUp();
@@ -354,6 +362,11 @@ export default function ComunicacionApp() {
     let alive = true;
     // Mensajes: canal privado del usuario (llegan al instante)
     const unsubscribe = subscribeChat(me, {
+      // Llegó un mensaje a otro chat mío / cambió mi lista (chat nuevo, me sacaron…)
+      onIncoming: () => loadConversations(),
+      onMember: (type) => {
+        if (type === 'INSERT' || type === 'DELETE') loadConversations();
+      },
       onStatus: (status) => {
         if (!alive) return;
         rtOk.current = status === 'SUBSCRIBED';
@@ -366,7 +379,9 @@ export default function ComunicacionApp() {
         if (m?.conversation_id && m.conversation_id === window.__chatOpenConversation && !(cleared && m.created_at <= cleared)) {
           setMessages((prev) => {
             const i = prev.findIndex((x) => x.id === m.id);
-            if (i === -1) return [...prev, m];
+            // Una edición (UPDATE) de un mensaje que no está en pantalla no es un
+            // mensaje nuevo: se ignora (p. ej. migración de adjuntos a R2).
+            if (i === -1) return type === 'INSERT' ? [...prev, m] : prev;
             const next = prev.slice();
             next[i] = m;
             return next;
@@ -407,6 +422,13 @@ export default function ComunicacionApp() {
     };
   }, [me, rtRetry, catchUp]);
 
+  // Mensajes de la conversación abierta: canal filtrado por conversation_id
+  useEffect(() => {
+    if (!me) return undefined;
+    watchConversation(selectedId || null);
+    return () => watchConversation(null);
+  }, [me, selectedId]);
+
   // Leídos (✓✓) y fijados: solo del chat abierto. Antes cada "leído" de
   // cualquier chat le llegaba a todos los miembros conectados y consumía la
   // mayor parte de la cuota de tiempo real.
@@ -415,13 +437,23 @@ export default function ComunicacionApp() {
     const filter = `conversation_id=eq.${selectedId}`;
     const ch = supabase
       .channel(`chat-open-${selectedId}-${Date.now()}`)
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chat_message_reads', filter }, (payload) => {
+      // Marca de lectura de los demás miembros: pasa mis mensajes a "visto"
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'chat_members', filter }, (payload) => {
         const r = payload.new;
-        if (!r || r.conversation_id !== window.__chatOpenConversation) return;
+        if (!r || r.user_id === me || !r.last_read_at || r.conversation_id !== window.__chatOpenConversation) return;
+        const mias = messagesRef.current.filter((m) => m.sender_id === me && m.kind !== 'system');
+        memberPtrs.current = [...memberPtrs.current.filter((x) => x.user_id !== r.user_id), r];
+        const rows = readsFromMembers(mias, [r], me);
+        if (!rows.length) return;
         setReads((prev) => {
-          if (!(r.message_id in prev)) return prev; // no es un mensaje mío cargado
-          if (prev[r.message_id].some((x) => x.user_id === r.user_id)) return prev;
-          return { ...prev, [r.message_id]: [...prev[r.message_id], r] };
+          let next = prev;
+          for (const row of rows) {
+            if (!(row.message_id in prev)) continue; // no es un mensaje mío cargado
+            if ((next[row.message_id] ?? []).some((x) => x.user_id === row.user_id)) continue;
+            if (next === prev) next = { ...prev };
+            next[row.message_id] = [...prev[row.message_id], row];
+          }
+          return next;
         });
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'chat_pinned_messages', filter }, (payload) => {
@@ -548,7 +580,9 @@ export default function ComunicacionApp() {
     // Un envío lento no debe aparecer en otro chat que se abrió después
     if (m?.conversation_id && m.conversation_id !== window.__chatOpenConversation) return;
     stickToBottom.current = true;
-    setReads((prev) => (m.id in prev ? prev : { ...prev, [m.id]: [] }));
+    // Si ya me vieron (la marca de lectura llegó antes que la confirmación), queda visto
+    const vistos = !m._pending && m.sender_id === me ? readsFromMembers([m], memberPtrs.current, me) : [];
+    setReads((prev) => (m.id in prev && !vistos.length ? prev : { ...prev, [m.id]: vistos.length ? vistos : prev[m.id] ?? [] }));
     // Si ya estaba (provisional), se reemplaza por la versión del servidor
     setMessages((prev) => (prev.some((x) => x.id === m.id) ? prev.map((x) => (x.id === m.id ? { ...m } : x)) : [...prev, m]));
   };

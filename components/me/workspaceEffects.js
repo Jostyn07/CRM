@@ -35,22 +35,32 @@ export default function WorkspaceEffects() {
         return Promise.resolve(null);
       }
     };
-    safe(access.logAccess);
+    const cerrar = async () => {
+      if (!vivo) return;
+      vivo = false;
+      try {
+        await signOut();
+      } catch {}
+      window.location.href = '/login?expired=1';
+    };
+    // Un solo latido (registro del equipo + sesión viva) cada 5 min, con la pestaña
+    // visible y una sola pestaña a la vez (ver lib/me/access.js)
+    const latir = async () => {
+      if ((await safe(access.heartbeat)) === false) cerrar();
+    };
+    latir();
     safe(access.mfaNeedsCode).then((need) => vivo && need === true && router.replace('/login?mfa=1'));
-    const t = setInterval(async () => {
-      // Pestaña oculta: no pregunta (al volver se revisa en el siguiente ciclo)
-      if (document.visibilityState !== 'visible') return;
-      safe(access.logAccess);
-      if ((await safe(access.sessionAlive)) === false && vivo) {
-        try {
-          await signOut();
-        } catch {}
-        window.location.href = '/login?expired=1';
-      }
-    }, 120000);
+    const t = setInterval(latir, access.HEARTBEAT_MS ?? 300000);
+    // Al volver a la pestaña se revisa de inmediato si ya tocaba
+    const onVisible = () => document.visibilityState === 'visible' && latir();
+    document.addEventListener('visibilitychange', onVisible);
+    // Otra pestaña detectó que la sesión se cerró
+    const offDead = typeof access.onSessionDead === 'function' ? access.onSessionDead(cerrar) : () => {};
     return () => {
       vivo = false;
       clearInterval(t);
+      document.removeEventListener('visibilitychange', onVisible);
+      offDead();
     };
   }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 

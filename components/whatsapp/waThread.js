@@ -112,6 +112,8 @@ export default function WaThread({ conversationId, orgId, userMap, canSend = tru
           setMessages((prev) => {
             const list = prev ?? [];
             const i = list.findIndex((x) => x.id === m.id);
+            // Un UPDATE de un mensaje no cargado (p. ej. migración a R2) no se añade
+            if (i === -1 && p.eventType !== 'INSERT') return prev;
             if (i === -1) return [...list, m].sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
             const next = list.slice();
             next[i] = { ...list[i], ...m };

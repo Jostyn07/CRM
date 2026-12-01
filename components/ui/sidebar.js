@@ -107,7 +107,7 @@ export default function Sidebar() {
   const chatUnread = useChatUnread(orgUser);
   const myPrefs = useMyPrefs(orgUser);
   const ticketsMine = useTicketBadge(!!profile?.organization_id && session.can('tickets.view'));
-  const waUnread = useWaUnread(profile?.organization_id && session.can('whatsapp.view') ? user?.id : null);
+  const waUnread = useWaUnread(profile?.organization_id && session.can('whatsapp.view') ? user?.id : null, profile?.organization_id);
 
   useEffect(() => {
     if (pathname?.startsWith('/settings')) setSettingsOpen(true);
