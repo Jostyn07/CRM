@@ -42,3 +42,8 @@ next-env.d.ts
 *_files/
 
 .claude
+
+scripts/*.log
+# Codex (OpenAI)
+.codex/
+AGENTS.md
