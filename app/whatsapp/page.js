@@ -170,6 +170,9 @@ function Inbox() {
   const conv = convs?.find((c) => c.id === selected);
   const chName = (id) => channels.find((c) => c.id === id)?.name;
 
+  // Los hooks deben ir antes de cualquier return condicional
+  const [panelWide, setPanelWide] = useState(false);
+
   if (!profile) return null;
 
   // Salir: vuelve a la página donde estaba antes de entrar a WhatsApp
@@ -184,7 +187,6 @@ function Inbox() {
   }
 
   const nameOf = (c) => c.lead_name || c.contact_name || formatChat(c.chat_id);
-  const [panelWide, setPanelWide] = useState(false);
   const showPanel = panel && conv && mode !== 'wazzup' && selected !== '__wazzup__';
 
   return (

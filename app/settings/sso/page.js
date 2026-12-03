@@ -167,7 +167,7 @@ Content-Type: application/json
       <div className="card">
         <h3 style={{ fontSize: '0.95rem', marginBottom: 8 }}>Cómo se conecta</h3>
         <ol style={{ fontSize: '0.85rem', lineHeight: 1.7, paddingLeft: 18, margin: '0 0 10px' }}>
-          <li>El usuario hace clic en "Ir a Xiris" en la otra plataforma.</li>
+          <li>El usuario hace clic en &ldquo;Ir a Xiris&rdquo; en la otra plataforma.</li>
           <li>El <strong>servidor</strong> de esa plataforma (nunca el navegador) pide un acceso con la clave y el correo del usuario.</li>
           <li>Xiris responde una URL de un solo uso que vence en 60 segundos, y la otra plataforma redirige al usuario allí.</li>
           <li>El usuario queda dentro de Xiris con su propia cuenta, rol y sucursales.</li>

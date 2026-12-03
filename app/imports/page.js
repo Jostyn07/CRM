@@ -268,7 +268,7 @@ function Importer() {
       {step === 1 && (
         <>
           <p style={{ fontSize: '0.86rem', marginBottom: '0.8rem' }}>
-            Indica a qué campo corresponde cada columna. Las reconocidas ya vienen seleccionadas; las que dejes en "No importar" se ignoran.
+            Indica a qué campo corresponde cada columna. Las reconocidas ya vienen seleccionadas; las que dejes en &ldquo;No importar&rdquo; se ignoran.
           </p>
           <div className="card" style={{ padding: 0, overflowX: 'auto' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.86rem' }}>

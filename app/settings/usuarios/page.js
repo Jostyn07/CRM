@@ -599,7 +599,7 @@ function EditUser({ user, data, onClose, onSaved }) {
 
       <span style={label}>Permisos individuales</span>
       <p style={{ fontSize: '0.78rem', color: 'var(--color-text-muted)', marginBottom: 8 }}>
-        "Según su rol" usa lo que da el rol. Puedes conceder un permiso extra (por ejemplo, Importar) o denegarlo aunque el rol lo tenga.
+        &ldquo;Según su rol&rdquo; usa lo que da el rol. Puedes conceder un permiso extra (por ejemplo, Importar) o denegarlo aunque el rol lo tenga.
       </p>
       <div className="card" style={{ padding: 0, maxHeight: 300, overflowY: 'auto', marginBottom: '1rem' }}>
         {Object.entries(modules).map(([mod, perms]) => (
