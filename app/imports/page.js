@@ -13,6 +13,7 @@ import { useLeadConfig } from '../../lib/leads/useLeadConfig';
 import { friendlyError } from '../../lib/leads/api';
 import { fullDate } from '../../lib/leads/format';
 import { trackEvent } from '../../lib/activity/tracker';
+
 import {
   BATCH_SIZE,
   MAX_ROWS,
@@ -24,6 +25,8 @@ import {
   sheetRows,
   suggestMapping,
 } from '../../lib/leads/importer';
+
+const MAX_FILE_MB = 15;
 
 const STEPS = ['Archivo', 'Columnas', 'Revisión', 'Resultado'];
 
@@ -75,6 +78,8 @@ function Importer() {
     setError(null);
     if (!f) return;
     if (!/\.(xlsx|xls|csv)$/i.test(f.name)) return setError('Sube un archivo .xlsx, .xls o .csv.');
+    // Se comprueba antes de leerlo: un archivo enorme bloquearía el navegador
+    if (f.size > MAX_FILE_MB * 1024 * 1024) return setError(`El archivo pesa ${(f.size / 1048576).toFixed(1)} MB; el máximo es ${MAX_FILE_MB} MB.`);
     try {
       const wb = await readWorkbook(f);
       setFile(f);

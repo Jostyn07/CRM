@@ -11,6 +11,7 @@
 2. Con sus informes, el orquestador arma un plan (archivos, pasos, riesgos) y **lo presenta al usuario para aprobación**.
 3. Aprobado, el orquestador entrega al **programador** un plan cerrado con archivos y criterios de aceptación.
 4. El programador devuelve su informe; el orquestador lo revisa (puede pedir al explorador que verifique el diff) y resume al usuario.
+5. Tras aplicar cualquier migración SQL, el **explorador** ejecuta los Advisors de Supabase (seguridad y rendimiento) y reporta lo nuevo: RLS sin `(select auth.uid())`, FKs y columnas de políticas sin índice, índices duplicados.
 - Tareas independientes pueden lanzarse en paralelo.
 - Nada de commits, push ni SQL en Supabase sin aprobación explícita del usuario.
 - Todo en español.
